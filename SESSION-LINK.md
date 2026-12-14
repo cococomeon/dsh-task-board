@@ -12,10 +12,11 @@
 | 卡片 → 会话 | 「最后一条**带 sessionId** 的执行」→ 无则 `createdBySessionId` → 都无则该卡片没有关联会话 | `src/client/board/card-view.ts` 的 `cardSessionId(task)` |
 | 会话 → 卡片 | 卡片的任一 `executions[i].sessionId === S` **或** `createdBySessionId === S`；排序：关联时刻降序 → `updatedAt` 降序 → `id` 升序 | `src/client/session-cards.ts` 的 `sessionLinkedCards()` / `resolveSessionLink()` |
 
-`createdBySessionId` 是宿主侧新增字段，**只在 `create` 时写入一次**：
+`createdBySessionId` 是宿主侧新增字段，**只在 `create` 时写入一次**，且**只记明确的调用关系**：
 
-- 取值优先级：动作的 `initiator`（宿主侧，覆盖模型侧工具调用）→ 否则 `input.createdBySessionId`（浏览器侧填当前会话）；
-- 空白/非字符串丢弃；不写空串；后续任何动作都不改写它；
+- 取值优先级：动作的 `initiator`（宿主侧：模型在某个会话里调用看板工具建卡）→ 否则 `input.createdBySessionId`（调用方显式断言）；
+- **浏览器侧不再自动填当前会话**（2026-12-14 修正）。"点 + 时主视图碰巧开着哪个会话"是**推断**，不是关系；而宿主绑定器把任何 `createdBySessionId` 都当作可以移动卡片的许可，推断出来的章会让不相干的会话把卡片拖进「进行中」。现在看板 UI 新建的卡片**创建时没有关联会话**，第一次执行后才由 `executions[i].sessionId` 建立关联（该字段仍是"创建来源"，不是"最新活动"）；
+- 空白/非字符串丢弃；不写空串；后续任何动作都不改写它（历史卡片上的旧章不追溯清除，需要时由用户另行处理）；
 - **刻意不使用 initiator 承载浏览器侧会话**：initiator 会连带激活 `withInheritedWorkspace`，把未 pin 工作区的根卡片钉到当前会话的工作区，属与本需求无关的语义变化。
 
 ## 二、交互语义

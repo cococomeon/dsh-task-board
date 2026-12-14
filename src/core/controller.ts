@@ -455,22 +455,26 @@ export class BoardController {
 
   /** Create through the Host and expose the task only after confirmation. */
   async createTaskConfirmed(input: NewTaskInput): Promise<TaskRecord | undefined> {
-    // The creating session is stated on the create input, so a card written in
-    // the browser links back to the conversation it came from (the card's
-    // session entry and its double click read the field). It is deliberately
-    // NOT the action's initiator: an initiator also switches on the Host's
-    // workspace inheritance, which would pin an unpinned root card to this
-    // session's workspace. Stamping the input covers both paths below.
-    const origin = currentOf(this.deps.sessions)
-    const stamped: NewTaskInput = origin === undefined ? input : { ...input, createdBySessionId: origin }
-    if (this.deps.transport === undefined) return this.createTask(stamped)
+    // A card records the session it was created FROM only when the create call
+    // itself names one: a Host-side initiator (a model calling the board tool
+    // inside a conversation) or an input the caller asserted. The browser does
+    // NOT stamp the main view's session: "the conversation that happened to be
+    // on screen when + was clicked" is a guess, not a relation, and the Host's
+    // turn binder treats every createdBySessionId as permission to move the
+    // card, so a guessed stamp lets an unrelated conversation drag a
+    // board-created card into the running column. A card created from the board
+    // starts unlinked and gains its session from its first execution instead.
+    // Not using the action's initiator for the browser path stays deliberate: an
+    // initiator switches on the Host's workspace inheritance, which would pin an
+    // unpinned root card to this session's workspace.
+    if (this.deps.transport === undefined) return this.createTask(input)
     const id = this.uuid()
     // The preview must obey the SAME lineage gate the Host will: a browser-side
     // default of one level would reject a legal subtask-of-subtask before the
     // request is ever sent.
-    const preview = applyCreateTask(this.tasks, stamped, this.now(), id, this.mirrorDepth()).task
+    const preview = applyCreateTask(this.tasks, input, this.now(), id, this.mirrorDepth()).task
     if (preview === undefined) return undefined
-    return await this.commitRemote({ kind: 'create', id, input: stamped }, id)
+    return await this.commitRemote({ kind: 'create', id, input }, id)
       ? this.tasks.find(task => task.id === id)
       : undefined
   }
